@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { accountSetting, estimateSale, firstYearFor } from '../../shared/engine.ts';
+import { accountSetting, estimateSale, firstYearFor, linkLoans } from '../../shared/engine.ts';
 import type { Balances, Bucket, Plan, Property } from '../../shared/types.ts';
 import { Card, Field, Num, Toggle, money, when } from '../ui.tsx';
 
@@ -58,7 +58,9 @@ export function Accounts({ plan, balances, onSave, onSync, busy }: { plan: Plan;
         </div>
       </Card>
       {draft.properties.map((p, i) => {
-        const sale = p.mode === 'sell' && p.sellYear ? estimateSale(p, firstYear, draft.periods, 'expected') : null;
+        const linked = balances ? linkLoans(draft, balances).properties[i]! : p;
+        const fromAccount = loans.some((a) => a.id === p.loanAccountId);
+        const sale = p.mode === 'sell' && p.sellYear ? estimateSale(linked, firstYear, draft.periods, 'expected') : null;
         const tax = p.tax;
         return (
           <Card key={p.id} title={p.name}>
@@ -66,12 +68,16 @@ export function Accounts({ plan, balances, onSave, onSync, busy }: { plan: Plan;
               <div>
                 <Field label="Name"><input value={p.name} onChange={(e) => property(i, { name: e.target.value })} /></Field>
                 <Field label="Value today"><Num value={p.value} onChange={(v) => property(i, { value: v ?? 0 })} /></Field>
-                <Field label="Loan owing"><Num value={p.loan} onChange={(v) => property(i, { loan: v ?? 0 })} /></Field>
-                <Field label="Loan account in PocketSmith, so it is not counted twice">
+                <Field label="Loan account in PocketSmith">
                   <select value={p.loanAccountId ?? ''} onChange={(e) => property(i, { loanAccountId: e.target.value || undefined })}>
                     <option value="">None</option>{loans.map((a) => <option key={a.id} value={a.id}>{a.title}</option>)}
                   </select>
                 </Field>
+                {fromAccount ? (
+                  <Field label="Loan owing, from PocketSmith"><input readOnly value={money(linked.loan)} /></Field>
+                ) : (
+                  <Field label="Loan owing"><Num value={p.loan} onChange={(v) => property(i, { loan: v ?? 0 })} /></Field>
+                )}
                 <Field label="How it counts">
                   <select value={p.mode} onChange={(e) => property(i, { mode: e.target.value as Property['mode'] })}>
                     <option value="exclude">Leave out of retirement funds</option><option value="rent">Keep, count rent as income</option><option value="sell">Sell in a chosen year</option>

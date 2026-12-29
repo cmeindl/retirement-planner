@@ -70,6 +70,15 @@ export function accountSetting(plan: Plan, a: Account): { include: boolean; buck
   return linked ? { ...set, include: false } : set;
 }
 
+/** A property linked to a loan account owes that account's synced balance, not the typed amount. */
+export function linkLoans(plan: Plan, balances: Balances): Plan {
+  const properties = plan.properties.map((p) => {
+    const account = balances.accounts.find((a) => a.id === p.loanAccountId);
+    return account ? { ...p, loan: Math.abs(account.balance) } : p;
+  });
+  return { ...plan, properties };
+}
+
 export function potsFrom(plan: Plan, balances: Balances): Pots {
   const pots: Pots = { cash: 0, investments: 0, super: 0 };
   for (const a of balances.accounts) {

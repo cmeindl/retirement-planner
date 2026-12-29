@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { firstYearFor, potsFrom, project } from '../../shared/engine.ts';
+import { firstYearFor, linkLoans, potsFrom, project } from '../../shared/engine.ts';
 import type { Balances, Plan } from '../../shared/types.ts';
 import { LineChart, YearChart } from '../charts.tsx';
 import { Card, Field, Num, Toggle } from '../ui.tsx';
@@ -11,7 +11,7 @@ export function WhatIf({ plan, balances, onSave }: { plan: Plan; balances: Balan
   const [shown, setShown] = useState('1');
   const scenarios = [plan, ...others];
   const names = scenarios.map((_, i) => (i === 0 ? 'Current plan' : `Scenario ${i}`));
-  const results = scenarios.map((s) => project(s, potsFrom(s, balances), firstYearFor(balances)));
+  const results = scenarios.map((s) => project(linkLoans(s, balances), potsFrom(s, balances), firstYearFor(balances)));
   const change = (i: number, next: Partial<Plan>) => setOthers(others.map((o, j) => (j === i ? { ...o, ...next } : o)));
   const index = Number(shown) < scenarios.length ? Number(shown) : 0;
 

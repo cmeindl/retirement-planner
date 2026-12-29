@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { firstYearFor, maxSpending, potsFrom, project } from '../../shared/engine.ts';
+import { firstYearFor, linkLoans, maxSpending, potsFrom, project } from '../../shared/engine.ts';
 import type { Balances, Case, Plan } from '../../shared/types.ts';
 import { LineChart, YearChart } from '../charts.tsx';
 import { Card, Toggle, money, when } from '../ui.tsx';
@@ -8,10 +8,11 @@ export function Projection({ plan, balances }: { plan: Plan; balances: Balances 
   const [which, setWhich] = useState<Case>('expected');
   const [real, setReal] = useState<'today' | 'future'>('today');
   const start = potsFrom(plan, balances);
+  const linked = useMemo(() => linkLoans(plan, balances), [plan, balances]);
   const firstYear = firstYearFor(balances);
-  const cases = useMemo(() => (['low', 'expected', 'high'] as const).map((c) => project(plan, potsFrom(plan, balances), firstYear, c)), [plan, balances]);
+  const cases = useMemo(() => (['low', 'expected', 'high'] as const).map((c) => project(linked, potsFrom(plan, balances), firstYear, c)), [linked, balances]);
   const p = cases[which === 'low' ? 0 : which === 'expected' ? 1 : 2]!;
-  const most = useMemo(() => maxSpending(plan, potsFrom(plan, balances), firstYear, which), [plan, balances, which]);
+  const most = useMemo(() => maxSpending(linked, potsFrom(plan, balances), firstYear, which), [linked, balances, which]);
   const inToday = real === 'today';
   const value = (v: number, index: number) => (inToday ? v / index : v);
 

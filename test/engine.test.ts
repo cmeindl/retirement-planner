@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { estimateSale, maxSpending, potsFrom, project, type Pots } from '../src/shared/engine.ts';
+import { estimateSale, linkLoans, maxSpending, potsFrom, project, type Pots } from '../src/shared/engine.ts';
 import { planSchema, type Plan, type Property } from '../src/shared/types.ts';
 
 const period = (fromYear: number, expected: number, spendingOffset = 0) => ({ fromYear, low: expected, expected, high: expected, spendingOffset });
@@ -109,6 +109,10 @@ describe('accounts and validation', () => {
   ] };
   it('sorts accounts and never deducts a property loan twice (W22, W23)', () => {
     expect(potsFrom(plan({ properties: [{ ...kent, loanAccountId: '4' }] }), balances)).toEqual({ cash: 9_000, investments: 0, super: 50_000 });
+  });
+  it('takes a linked property loan from the account balance', () => {
+    const owing = (loanAccountId?: string) => linkLoans(plan({ properties: [{ ...kent, loan: 1, loanAccountId }] }), balances).properties[0]!.loan;
+    expect([owing('4'), owing(), owing('gone')]).toEqual([180_000, 1, 1]);
   });
   it('leaves out unticked accounts (W7)', () => {
     const p = plan({ accounts: { '2': { include: false, bucket: 'super' }, '4': { include: false, bucket: 'debt' } } });

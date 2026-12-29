@@ -1,5 +1,5 @@
 import { defaultPlan } from '../shared/defaults.ts';
-import { accountSetting, firstYearFor, maxSpending, potsFrom, project } from '../shared/engine.ts';
+import { accountSetting, firstYearFor, linkLoans, maxSpending, potsFrom, project } from '../shared/engine.ts';
 import { progressAgainst, type Baseline, type Snapshot } from '../shared/progress.ts';
 import { planSchema, type Balances, type Case, type Plan } from '../shared/types.ts';
 import type { Store } from './store.ts';
@@ -81,7 +81,8 @@ export class Planner {
     if (!balances) throw new UserError('No balances yet. Sync with PocketSmith first.');
     const start = potsFrom(p, balances);
     const firstYear = firstYearFor(balances);
-    return { ...project(p, start, firstYear, which), maxSpending: maxSpending(p, start, firstYear, which), firstYear };
+    const linked = linkLoans(p, balances);
+    return { ...project(linked, start, firstYear, which), maxSpending: maxSpending(linked, start, firstYear, which), firstYear };
   }
 
   private total(plan: Plan, balances: Balances) {
