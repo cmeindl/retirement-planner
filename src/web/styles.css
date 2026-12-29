@@ -23,3 +23,4 @@ td input, td select { width: 100%; min-width: 84px; }
 .ok { background: #eef7f1; border: 1px solid #b4dcc4; border-radius: 12px; padding: 16px 24px; }
 .signin { max-width: 400px; margin: 10vh auto; }
 .chart { width: 100%; min-width: 640px; height: auto; display: block; }
+.qr { width: 100%; max-width: 240px; display: block; }

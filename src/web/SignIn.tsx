@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import type { Auth, Step } from './auth.ts';
+import { TotpSetup } from './TotpSetup.tsx';
 import { Card, Field } from './ui.tsx';
 
 export function SignIn({ auth, done }: { auth: Auth; done: () => void }) {
@@ -16,7 +17,13 @@ export function SignIn({ auth, done }: { auth: Auth; done: () => void }) {
       if (next.kind === 'done') done();
       else setStep(next);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Sign in failed');
+      const message = err instanceof Error ? err.message : 'Sign in failed';
+      // Cognito ends a half-finished sign-in after a few minutes, so go back to the start.
+      if (step && /session/i.test(message)) {
+        setStep(undefined);
+        setSecret('');
+        setError('That took too long. Sign in again with your new password.');
+      } else setError(message);
     }
   };
   const label = !step ? 'Password' : step.kind === 'newPassword' ? 'Choose a new password' : 'Code from your authenticator app';
@@ -25,9 +32,9 @@ export function SignIn({ auth, done }: { auth: Auth; done: () => void }) {
       <Card title="Retirement Planner">
         <form onSubmit={submit}>
           {!step && <Field label="Email"><input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>}
-          {step?.kind === 'setupTotp' && <p className="sub">Add this key to your authenticator app, then enter the code it shows: <code style={{ wordBreak: 'break-all' }}>{step.secret}</code></p>}
+          {step?.kind === 'setupTotp' && <TotpSetup secret={step.secret} uri={step.uri} />}
           <Field label={label}>
-            <input type={step?.kind === 'totp' || step?.kind === 'setupTotp' ? 'text' : 'password'} required value={secret} onChange={(e) => setSecret(e.target.value)} />
+            <input type={step?.kind === 'totp' || step?.kind === 'setupTotp' ? 'text' : 'password'} required inputMode={step?.kind === 'totp' || step?.kind === 'setupTotp' ? 'numeric' : undefined} autoComplete={step?.kind === 'totp' || step?.kind === 'setupTotp' ? 'one-time-code' : undefined} value={secret} onChange={(e) => setSecret(e.target.value)} />
           </Field>
           {error && <p role="alert" className="alert">{error}</p>}
           <button className="primary">Sign in</button>
