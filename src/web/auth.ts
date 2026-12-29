@@ -1,6 +1,6 @@
 import { CognitoAuth, sessionStorageAdapter, type SignInOutput } from 'amazon-cognito-identity-js';
 
-export interface Config { userPoolId: string; clientId: string }
+export interface Config { userPoolId: string; clientId: string; mcpUrl?: string; mcpClientId?: string }
 
 export type Step =
   | { kind: 'done' }
@@ -10,7 +10,7 @@ export type Step =
 
 export function createAuth(config: Config) {
   // Tokens are cleared when the tab closes.
-  const cognito = new CognitoAuth({ ...config, tokenStorage: sessionStorageAdapter });
+  const cognito = new CognitoAuth({ userPoolId: config.userPoolId, clientId: config.clientId, tokenStorage: sessionStorageAdapter });
 
   let account = '';
 

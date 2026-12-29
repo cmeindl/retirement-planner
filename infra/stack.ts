@@ -103,8 +103,9 @@ export class PlannerStack extends Stack {
     http.addRoutes({ path: '/.well-known/oauth-protected-resource/mcp', methods: [apigw.HttpMethod.GET], integration: mcp });
     (http.defaultStage!.node.defaultChild as apigw.CfnStage).defaultRouteSettings = { throttlingRateLimit: 10, throttlingBurstLimit: 20 };
 
-    new events.Rule(this, 'Weekly', {
-      schedule: events.Schedule.cron({ weekDay: 'MON', hour: '0', minute: '0' }),
+    new events.Rule(this, 'DailySync', {
+      // Daily at 00:00 UTC, which is 7 am in Thailand.
+      schedule: events.Schedule.cron({ hour: '0', minute: '0' }),
       targets: [new targets.LambdaFunction(snapshotFn)],
     });
 
@@ -134,7 +135,7 @@ export class PlannerStack extends Stack {
     new deploy.BucketDeployment(this, 'Publish', {
       destinationBucket: bucket,
       distribution: site,
-      sources: [deploy.Source.asset(path('../dist/web')), deploy.Source.jsonData('config.json', { userPoolId: pool.userPoolId, clientId: webClient.userPoolClientId })],
+      sources: [deploy.Source.asset(path('../dist/web')), deploy.Source.jsonData('config.json', { userPoolId: pool.userPoolId, clientId: webClient.userPoolClientId, mcpUrl: `${http.apiEndpoint}/mcp`, mcpClientId: mcpClient.userPoolClientId })],
     });
 
     new CfnOutput(this, 'UserPoolId', { value: pool.userPoolId });

@@ -18,7 +18,7 @@ export function Progress({ api, fail }: { api: Api; fail: (e: unknown) => void }
       <h1>Progress against your plan</h1>
       <Card>
         <p className="big">{last?.difference == null ? 'No comparison yet' : `${money(Math.abs(last.difference))} ${last.difference >= 0 ? 'ahead' : 'behind'}`}</p>
-        <p className="sub">{data.baselineSetAt ? `Baseline set ${when(data.baselineSetAt)}. Balances are saved weekly.` : 'Set a baseline to start measuring.'}</p>
+        <p className="sub">{data.baselineSetAt ? `Baseline set ${when(data.baselineSetAt)}. Balances sync every day, and one point a week is kept here.` : 'Set a baseline to start measuring.'}</p>
         <button className="primary" onClick={() => api.setBaseline().then(load).catch(fail)}>Make the current plan the baseline</button>
       </Card>
       <Card title="Actual against baseline">

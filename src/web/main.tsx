@@ -4,6 +4,7 @@ import type { Balances, Plan } from '../shared/types.ts';
 import { createApi, SignedOut } from './api.ts';
 import { createAuth, type Auth, type Config } from './auth.ts';
 import { Accounts } from './pages/Accounts.tsx';
+import { Connect } from './pages/Connect.tsx';
 import { PlanPage } from './pages/PlanPage.tsx';
 import { Progress } from './pages/Progress.tsx';
 import { Projection } from './pages/Projection.tsx';
@@ -11,10 +12,10 @@ import { WhatIf } from './pages/WhatIf.tsx';
 import { SignIn } from './SignIn.tsx';
 import './styles.css';
 
-const pages = ['Projection', 'What-if', 'Progress', 'Your plan', 'Accounts & property'] as const;
+const pages = ['Projection', 'What-if', 'Progress', 'Your plan', 'Accounts & property', 'Connect Claude'] as const;
 type Page = (typeof pages)[number];
 
-function App({ auth }: { auth: Auth }) {
+function App({ auth, config }: { auth: Auth; config: Config }) {
   const api = useMemo(() => createApi(auth), [auth]);
   const [signedIn, setSignedIn] = useState<boolean>();
   const [data, setData] = useState<{ plan: Plan; saved: boolean; balances: Balances | null }>();
@@ -61,6 +62,7 @@ function App({ auth }: { auth: Auth }) {
         {!data ? <p>Loading…</p>
           : page === 'Your plan' ? <PlanPage key={JSON.stringify(data.plan)} plan={data.plan} onSave={save} />
           : page === 'Accounts & property' ? <Accounts key={JSON.stringify(data.plan)} plan={data.plan} balances={data.balances} onSave={save} onSync={sync} busy={busy} />
+          : page === 'Connect Claude' ? <Connect config={config} />
           : page === 'Progress' ? <Progress api={api} fail={fail} />
           : !data.balances ? <p className="card">Sync your balances on Accounts &amp; property first.</p>
           : page === 'What-if' ? <WhatIf key={JSON.stringify(data.plan)} plan={data.plan} balances={data.balances} onSave={save} />
@@ -73,5 +75,5 @@ function App({ auth }: { auth: Auth }) {
 const root = createRoot(document.getElementById('root')!);
 fetch('/config.json')
   .then((r) => r.json() as Promise<Config>)
-  .then((config) => root.render(<StrictMode><App auth={createAuth(config)} /></StrictMode>))
+  .then((config) => root.render(<StrictMode><App auth={createAuth(config)} config={config} /></StrictMode>))
   .catch(() => root.render(<p>Could not load the app settings.</p>));
