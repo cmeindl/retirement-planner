@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { accountSetting, estimateSale, firstYearFor, linkLoans } from '../../shared/engine.ts';
+import { accountSetting, birthYear, estimateSale, firstYearFor, linkLoans } from '../../shared/engine.ts';
 import type { Balances, Bucket, Plan, Property } from '../../shared/types.ts';
 import { Card, Field, Num, Toggle, money, when } from '../ui.tsx';
 
@@ -90,7 +90,7 @@ export function Accounts({ plan, balances, onSave, onSync, busy }: { plan: Plan;
                   <Field label="Rent per year after costs, today's dollars"><Num value={p.rent} onChange={(v) => property(i, { rent: v ?? 0 })} /></Field>
                   {p.mode === 'sell' && (
                     <>
-                      <Field label="Sell in year"><Num value={p.sellYear} onChange={(v) => property(i, { sellYear: v })} /></Field>
+                      <Field label={`Sell in year${p.sellYear ? ` (age ${p.sellYear - birthYear(draft)})` : ''}`}><Num value={p.sellYear} onChange={(v) => property(i, { sellYear: v })} /></Field>
                       <Field label="Selling costs, %"><Num scale={100} value={p.sellingCosts} onChange={(v) => property(i, { sellingCosts: v ?? 0 })} /></Field>
                       <Toggle options={[['estimate', 'Estimate the tax'], ['manual', 'I will enter it']]} value={tax.mode}
                         onChange={(mode) => property(i, { tax: mode === 'manual' ? { mode, amount: Math.round(sale?.tax ?? 0) } : { mode, costBase: p.value, rate: 0.47 } })} />

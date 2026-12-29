@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { firstYearFor, linkLoans, maxSpending, potsFrom, project } from '../../shared/engine.ts';
+import { birthYear, firstYearFor, linkLoans, maxSpending, potsFrom, project } from '../../shared/engine.ts';
 import type { Balances, Case, Plan } from '../../shared/types.ts';
 import { LineChart, YearChart } from '../charts.tsx';
 import { Card, Toggle, money, when } from '../ui.tsx';
@@ -13,6 +13,7 @@ export function Projection({ plan, balances }: { plan: Plan; balances: Balances 
   const cases = useMemo(() => (['low', 'expected', 'high'] as const).map((c) => project(linked, potsFrom(plan, balances), firstYear, c)), [linked, balances]);
   const p = cases[which === 'low' ? 0 : which === 'expected' ? 1 : 2]!;
   const most = useMemo(() => maxSpending(linked, potsFrom(plan, balances), firstYear, which), [linked, balances, which]);
+  const target = `age ${plan.endYear - birthYear(plan)} (${plan.endYear})`;
   const inToday = real === 'today';
   const value = (v: number, index: number) => (inToday ? v / index : v);
 
@@ -30,16 +31,16 @@ export function Projection({ plan, balances }: { plan: Plan; balances: Balances 
       {p.runsOut ? (
         <div className="alert">
           <h1>Your money lasts until {p.runsOut}, age {p.runsOutAge}</h1>
-          <p>That is {p.yearsShort} years short of {plan.endYear}. To reach it, spend about <strong>{money(most)}</strong> a year instead of {money(plan.annualSpending)}.
+          <p>That is {p.yearsShort} years short of {target}. To reach it, spend about <strong>{money(most)}</strong> a year instead of {money(plan.annualSpending)}.
             {p.lockedAtRunOut > 0 && ` ${money(p.lockedAtRunOut)} is still locked in super at that point.`}</p>
         </div>
       ) : (
-        <div className="ok"><h1>Lasts to your target of {plan.endYear}</h1></div>
+        <div className="ok"><h1>Lasts to your target of {target}</h1></div>
       )}
       <div className="grid">
         <Card><p className="sub">Balance counted today</p><p className="big">{money(start.cash + start.investments + start.super)}</p><p className="sub">Synced {when(balances.asAt)}</p></Card>
         <Card><p className="sub">Annual spending, today's dollars</p><p className="big">{money(plan.annualSpending)}</p></Card>
-        <Card><p className="sub">Most you can spend</p><p className="big">{money(most)}</p><p className="sub">a year and still reach {plan.endYear}</p></Card>
+        <Card><p className="sub">Most you can spend</p><p className="big">{money(most)}</p><p className="sub">a year and still reach {target}</p></Card>
       </div>
       <Card title="Each year: earnings, spending and balance">
         <div className="row">

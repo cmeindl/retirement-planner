@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { firstYearFor, linkLoans, potsFrom, project } from '../../shared/engine.ts';
+import { birthYear, firstYearFor, linkLoans, potsFrom, project } from '../../shared/engine.ts';
 import type { Balances, Plan } from '../../shared/types.ts';
 import { LineChart, YearChart } from '../charts.tsx';
 import { Card, Field, Num, Toggle } from '../ui.tsx';
@@ -27,7 +27,7 @@ export function WhatIf({ plan, balances, onSave }: { plan: Plan; balances: Balan
                 <Field label="Spending per year, today's dollars"><Num value={s.annualSpending} onChange={(v) => change(i - 1, { annualSpending: v ?? 0 })} /></Field>
                 <Field label="Change to spending vs inflation, % points"><Num scale={100} value={s.periods[0]!.spendingOffset - plan.periods[0]!.spendingOffset}
                   onChange={(v) => change(i - 1, { periods: plan.periods.map((p) => ({ ...p, spendingOffset: p.spendingOffset + (v ?? 0) })) })} /></Field>
-                <Field label="Stop working from"><Num value={s.startYear} onChange={(v) => v && change(i - 1, { startYear: v })} /></Field>
+                <Field label={`Retire at age (${s.startYear})`}><Num value={s.startYear - birthYear(s)} onChange={(v) => v && change(i - 1, { startYear: birthYear(s) + v })} /></Field>
                 <Field label="Investment return, %"><Num scale={100} value={s.returns.investments} onChange={(v) => change(i - 1, { returns: { ...s.returns, investments: v ?? 0 } })} /></Field>
                 {s.properties.map((prop, k) => {
                   if (prop.mode !== 'sell') return null;
@@ -35,7 +35,7 @@ export function WhatIf({ plan, balances, onSave }: { plan: Plan; balances: Balan
                   return (
                     <div key={prop.id}>
                       <Field label={`${prop.name} growth, %`}><Num scale={100} value={prop.growth} onChange={(v) => set({ growth: v ?? 0 })} /></Field>
-                      <Field label={`Sell ${prop.name} in`}><Num value={prop.sellYear} onChange={(v) => v && set({ sellYear: v })} /></Field>
+                      <Field label={`Sell ${prop.name} in${prop.sellYear ? ` (age ${prop.sellYear - birthYear(s)})` : ''}`}><Num value={prop.sellYear} onChange={(v) => v && set({ sellYear: v })} /></Field>
                     </div>
                   );
                 })}

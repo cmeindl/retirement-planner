@@ -94,10 +94,12 @@ export function potsFrom(plan: Plan, balances: Balances): Pots {
   return pots;
 }
 
+export const birthYear = (plan: Plan): number => Number(plan.dob.slice(0, 4));
+
 /** `firstYear` is the first full year after the balances were taken. */
 export function project(plan: Plan, start: Pots, firstYear: number, which: Case = 'expected'): Projection {
   let { cash, investments, super: locked } = start;
-  const birthYear = Number(plan.dob.slice(0, 4));
+  const born = birthYear(plan);
   const rows: Row[] = [];
   let index = 1;
   let spendIndex = 1;
@@ -108,7 +110,7 @@ export function project(plan: Plan, start: Pots, firstYear: number, which: Case 
       index *= 1 + period[which];
       spendIndex *= 1 + period[which] + period.spendingOffset;
     }
-    const age = year - birthYear;
+    const age = year - born;
     let sale = 0;
     let income = 0;
     for (const i of plan.incomes) if (age >= i.fromAge && age <= (i.toAge ?? 200)) income += i.annual * index;
