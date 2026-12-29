@@ -1,0 +1,25 @@
+body { margin: 0; font-family: Inter, system-ui, sans-serif; background: #f6f7f9; color: #14181f; }
+a { color: #1f5fb0; }
+header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; background: #fff; border-bottom: 1px solid #e3e6eb; padding: 10px 32px; }
+nav, .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+main { max-width: 1200px; margin: 0 auto; padding: 28px 16px; display: flex; flex-direction: column; gap: 20px; }
+.card { background: #fff; border: 1px solid #e3e6eb; border-radius: 12px; padding: 24px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; align-items: start; }
+h1 { font-size: 26px; margin: 0; } h2 { font-size: 18px; margin: 0 0 12px; }
+.sub { color: #525a68; font-size: 14px; margin: 4px 0; }
+.big { font-size: 30px; font-weight: 700; margin: 6px 0; }
+label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #3d4450; margin-bottom: 12px; }
+input, select { font: inherit; font-size: 15px; min-height: 44px; box-sizing: border-box; border: 1px solid #8a93a3; border-radius: 8px; padding: 0 10px; background: #fff; }
+input[type=checkbox] { min-height: 22px; width: 22px; height: 22px; }
+button { font: inherit; font-size: 14px; min-height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #1f5fb0; background: #fff; color: #1f5fb0; cursor: pointer; }
+button.primary, button[aria-pressed=true], nav button[aria-current=page] { background: #1f5fb0; color: #fff; }
+button:disabled { opacity: .5; cursor: default; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
+th, td { padding: 8px 6px; text-align: right; border-bottom: 1px solid #e3e6eb; }
+th:first-child, td:first-child { text-align: left; }
+td input, td select { width: 100%; min-width: 84px; }
+.alert { background: #fdf0ee; border: 1px solid #e7b3ad; border-radius: 12px; padding: 16px 24px; }
+.ok { background: #eef7f1; border: 1px solid #b4dcc4; border-radius: 12px; padding: 16px 24px; }
+.signin { max-width: 400px; margin: 10vh auto; }
+.chart { width: 100%; min-width: 640px; height: auto; display: block; }

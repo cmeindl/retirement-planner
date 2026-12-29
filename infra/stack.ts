@@ -1,0 +1,146 @@
+import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib';
+import * as apigw from 'aws-cdk-lib/aws-apigatewayv2';
+import { HttpUserPoolAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2-authorizers';
+import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
+import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
+import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
+import * as cognito from 'aws-cdk-lib/aws-cognito';
+import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
+import * as events from 'aws-cdk-lib/aws-events';
+import * as targets from 'aws-cdk-lib/aws-events-targets';
+import * as iam from 'aws-cdk-lib/aws-iam';
+import { Runtime } from 'aws-cdk-lib/aws-lambda';
+import { NodejsFunction, OutputFormat } from 'aws-cdk-lib/aws-lambda-nodejs';
+import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
+import * as s3 from 'aws-cdk-lib/aws-s3';
+import * as deploy from 'aws-cdk-lib/aws-s3-deployment';
+import type { Construct } from 'constructs';
+import { fileURLToPath } from 'node:url';
+
+const path = (p: string) => fileURLToPath(new URL(p, import.meta.url));
+const KEY_PARAMETER = 'retirement-planner/pocketsmith-api-key';
+
+export class PlannerStack extends Stack {
+  constructor(scope: Construct, id: string, props: StackProps) {
+    super(scope, id, props);
+
+    const table = new dynamodb.Table(this, 'Data', {
+      partitionKey: { name: 'pk', type: dynamodb.AttributeType.STRING },
+      sortKey: { name: 'sk', type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true },
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+
+    const pool = new cognito.UserPool(this, 'Users', {
+      selfSignUpEnabled: false,
+      signInAliases: { email: true },
+      mfa: cognito.Mfa.REQUIRED,
+      mfaSecondFactor: { otp: true, sms: false },
+      passwordPolicy: { minLength: 14 },
+      accountRecovery: cognito.AccountRecovery.EMAIL_ONLY,
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+    const webClient = pool.addClient('Web', { authFlows: { userSrp: true }, preventUserExistenceErrors: true, generateSecret: false });
+
+    const read = new cognito.ResourceServerScope({ scopeName: 'read', scopeDescription: 'Read the plan and balances' });
+    const write = new cognito.ResourceServerScope({ scopeName: 'write', scopeDescription: 'Change the plan' });
+    const resource = pool.addResourceServer('Planner', { identifier: 'planner', scopes: [read, write] });
+    const mcpClient = pool.addClient('Claude', {
+      generateSecret: false,
+      preventUserExistenceErrors: true,
+      oAuth: {
+        flows: { authorizationCodeGrant: true },
+        scopes: [cognito.OAuthScope.resourceServer(resource, read), cognito.OAuthScope.resourceServer(resource, write)],
+        callbackUrls: ['https://claude.ai/api/mcp/auth_callback'],
+      },
+    });
+    const domain = pool.addDomain('SignIn', { cognitoDomain: { domainPrefix: `retirement-planner-${this.account}` } });
+
+    const fn = (name: string, entry: string, environment: Record<string, string> = {}) =>
+      new NodejsFunction(this, name, {
+        entry: path(`../src/api/${entry}`),
+        runtime: Runtime.NODEJS_22_X,
+        memorySize: 512,
+        timeout: Duration.seconds(29),
+        environment: { TABLE: table.tableName, ...environment },
+        logGroup: new LogGroup(this, `${name}Logs`, { retention: RetentionDays.ONE_MONTH }),
+        bundling: {
+          format: OutputFormat.ESM,
+          target: 'node22',
+          banner: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);",
+        },
+      });
+
+    const apiFn = fn('Api', 'http.ts');
+    const mcpFn = fn('Mcp', 'mcp.ts', {
+      USER_POOL_ID: pool.userPoolId,
+      MCP_CLIENT_ID: mcpClient.userPoolClientId,
+      ISSUER: `https://cognito-idp.${this.region}.amazonaws.com/${pool.userPoolId}`,
+    });
+    const snapshotFn = fn('Snapshot', 'snapshot.ts');
+
+    const readKey = new iam.PolicyStatement({
+      actions: ['ssm:GetParameter'],
+      resources: [this.formatArn({ service: 'ssm', resource: 'parameter', resourceName: KEY_PARAMETER })],
+    });
+    for (const f of [apiFn, mcpFn, snapshotFn]) {
+      table.grantReadWriteData(f);
+      f.addToRolePolicy(readKey);
+    }
+
+    const http = new apigw.HttpApi(this, 'Http');
+    http.addRoutes({
+      path: '/api/{proxy+}',
+      methods: [apigw.HttpMethod.GET, apigw.HttpMethod.POST, apigw.HttpMethod.PUT],
+      integration: new HttpLambdaIntegration('ApiRoute', apiFn),
+      authorizer: new HttpUserPoolAuthorizer('WebUsers', pool, { userPoolClients: [webClient] }),
+    });
+    // The MCP function checks the token itself, so it can answer 401 the way Claude expects.
+    const mcp = new HttpLambdaIntegration('McpRoute', mcpFn);
+    http.addRoutes({ path: '/mcp', methods: [apigw.HttpMethod.ANY], integration: mcp });
+    http.addRoutes({ path: '/.well-known/oauth-protected-resource', methods: [apigw.HttpMethod.GET], integration: mcp });
+    http.addRoutes({ path: '/.well-known/oauth-protected-resource/mcp', methods: [apigw.HttpMethod.GET], integration: mcp });
+    (http.defaultStage!.node.defaultChild as apigw.CfnStage).defaultRouteSettings = { throttlingRateLimit: 10, throttlingBurstLimit: 20 };
+
+    new events.Rule(this, 'Weekly', {
+      schedule: events.Schedule.cron({ weekDay: 'MON', hour: '0', minute: '0' }),
+      targets: [new targets.LambdaFunction(snapshotFn)],
+    });
+
+    const bucket = new s3.Bucket(this, 'Site', {
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      enforceSSL: true,
+      removalPolicy: RemovalPolicy.DESTROY,
+      autoDeleteObjects: true,
+    });
+    const site = new cloudfront.Distribution(this, 'Cdn', {
+      defaultRootObject: 'index.html',
+      defaultBehavior: {
+        origin: origins.S3BucketOrigin.withOriginAccessControl(bucket),
+        viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+        responseHeadersPolicy: cloudfront.ResponseHeadersPolicy.SECURITY_HEADERS,
+      },
+      additionalBehaviors: {
+        '/api/*': {
+          origin: new origins.HttpOrigin(`${http.apiId}.execute-api.${this.region}.amazonaws.com`),
+          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.HTTPS_ONLY,
+          allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
+          cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
+          originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
+        },
+      },
+    });
+    new deploy.BucketDeployment(this, 'Publish', {
+      destinationBucket: bucket,
+      distribution: site,
+      sources: [deploy.Source.asset(path('../dist/web')), deploy.Source.jsonData('config.json', { userPoolId: pool.userPoolId, clientId: webClient.userPoolClientId })],
+    });
+
+    new CfnOutput(this, 'UserPoolId', { value: pool.userPoolId });
+    new CfnOutput(this, 'Website', { value: `https://${site.distributionDomainName}` });
+    new CfnOutput(this, 'McpUrl', { value: `${http.apiEndpoint}/mcp` });
+    new CfnOutput(this, 'McpClientId', { value: mcpClient.userPoolClientId });
+    new CfnOutput(this, 'SignInDomain', { value: domain.baseUrl() });
+  }
+}
