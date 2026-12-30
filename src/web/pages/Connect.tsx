@@ -28,7 +28,7 @@ export function Connect({ config }: { config: Config }) {
           <li>In Claude on the web, open <a href="https://claude.ai/customize/connectors" target="_blank" rel="noreferrer">Customize, then Connectors</a>.</li>
           <li>Choose <strong>Add custom connector</strong>. Name it Retirement Planner and paste the server URL.</li>
           <li>Under <strong>Advanced settings</strong>, paste the client ID. If Claude instead asks how to identify itself, choose <strong>Use your own OAuth client</strong>.</li>
-          <li>Choose <strong>Add</strong>, then <strong>Connect</strong>. Sign in here with your email, password and authenticator code.</li>
+          <li>Choose <strong>Add</strong>, then <strong>Connect</strong>. Sign in with Google on the page it opens.</li>
           <li>In a chat, open the <strong>+</strong> button, then <strong>Connectors</strong>, and check Retirement Planner is on.</li>
         </ol>
         <p>Then ask something like “How is my retirement plan tracking?”</p>
