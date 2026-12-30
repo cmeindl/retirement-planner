@@ -41,6 +41,8 @@ export class PlannerStack extends Stack {
       accountRecovery: cognito.AccountRecovery.EMAIL_ONLY,
       removalPolicy: RemovalPolicy.RETAIN,
     });
+    // The API and the MCP server let in members of this group only. Add yourself after the first deploy.
+    new cognito.CfnUserPoolGroup(this, 'OwnerGroup', { userPoolId: pool.userPoolId, groupName: 'owner' });
     const webClient = pool.addClient('Web', { authFlows: { userSrp: true }, preventUserExistenceErrors: true, generateSecret: false });
 
     const read = new cognito.ResourceServerScope({ scopeName: 'read', scopeDescription: 'Read the plan and balances' });

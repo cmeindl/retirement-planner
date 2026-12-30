@@ -1,5 +1,6 @@
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from 'aws-lambda';
 import { planner } from './deps.ts';
+import { isOwner } from './owner.ts';
 import { PocketSmithError } from './pocketsmith.ts';
 import { UserError, type Planner } from './service.ts';
 
@@ -30,7 +31,12 @@ export async function route(p: Planner, method: string, path: string, body: unkn
   }
 }
 
+/** The groups API Gateway read from the token it verified. */
+const groupsOf = (event: APIGatewayProxyEventV2): unknown =>
+  (event.requestContext as { authorizer?: { jwt?: { claims?: Record<string, unknown> } } }).authorizer?.jwt?.claims?.['cognito:groups'];
+
 export const handler = async (event: APIGatewayProxyEventV2): Promise<APIGatewayProxyResultV2> => {
+  if (!isOwner(groupsOf(event))) return reply(403, { error: 'This account is not allowed to use the planner' });
   let body: unknown;
   try {
     const raw = event.isBase64Encoded ? Buffer.from(event.body ?? '', 'base64').toString() : event.body;
