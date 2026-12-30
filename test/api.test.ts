@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
 import { route } from '../src/api/http.ts';
+import { handler } from '../src/api/http.ts';
+import { isOwner } from '../src/api/owner.ts';
 import { handle } from '../src/api/mcp.ts';
 import { buildServer } from '../src/api/mcp-server.ts';
 import { fetchBalances, PocketSmithError, toAccounts } from '../src/api/pocketsmith.ts';
@@ -23,7 +25,8 @@ const event = (method: string, body?: unknown, token?: string, path = '/mcp') =>
   }) as unknown as APIGatewayProxyEventV2;
 const verify = async (t: string) => {
   if (t === 'bad') throw new Error('bad');
-  return { sub: 'me', scopes: t === 'write' ? ['planner/read', 'planner/write'] : ['planner/read'] };
+  if (t === 'stranger') return { sub: 'other', scopes: ['planner/read', 'planner/write'], groups: ['admin'] };
+  return { sub: 'me', groups: ['owner'], scopes: t === 'write' ? ['planner/read', 'planner/write'] : ['planner/read'] };
 };
 
 async function call(planner: Planner, token: string, name: string, args: object = {}) {
@@ -102,5 +105,22 @@ describe('web API', () => {
     const { planner } = setup();
     expect(await route(planner, 'PUT', '/api/plan', { dob: 'x' })).toMatchObject({ statusCode: 400 });
     expect(await route(planner, 'GET', '/api/nope', undefined)).toMatchObject({ statusCode: 404 });
+  });
+});
+
+describe('owner only', () => {
+  it('O1 reads the owner group from either claim shape and nothing else', () => {
+    for (const yes of [['owner'], ['admin', 'owner'], '[admin owner]', 'owner']) expect(isOwner(yes)).toBe(true);
+    for (const no of [undefined, '', [], ['admin'], '[owners]', ['co-owner']]) expect(isOwner(no)).toBe(false);
+  });
+  it('O2 the web API refuses a signed-in user who is not the owner', async () => {
+    for (const claims of [{}, { 'cognito:groups': '[admin]' }]) {
+      const res = await handler({ rawPath: '/api/state', requestContext: { http: { method: 'GET' }, authorizer: { jwt: { claims } } } } as unknown as APIGatewayProxyEventV2);
+      expect(res).toMatchObject({ statusCode: 403 });
+    }
+  });
+  it('O3 the MCP server refuses a valid token from someone who is not the owner', async () => {
+    const res = await handle(event('POST', {}, 'stranger'), verify);
+    expect(res.statusCode).toBe(403);
   });
 });

@@ -3,8 +3,9 @@ import { CognitoJwtVerifier } from 'aws-jwt-verify';
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from 'aws-lambda';
 import { planner } from './deps.ts';
 import { buildServer } from './mcp-server.ts';
+import { isOwner } from './owner.ts';
 
-export interface McpAuth { sub: string; scopes: string[] }
+export interface McpAuth { sub: string; scopes: string[]; groups?: unknown }
 export type Verify = (token: string) => Promise<McpAuth>;
 
 let verifier: Verify | undefined;
@@ -13,7 +14,7 @@ const cognito: Verify = (token) => {
     const v = CognitoJwtVerifier.create({ userPoolId: process.env.USER_POOL_ID!, clientId: process.env.MCP_CLIENT_ID!, tokenUse: 'access' });
     verifier = async (t) => {
       const claims = await v.verify(t);
-      return { sub: claims.sub, scopes: String(claims.scope ?? '').split(' ') };
+      return { sub: claims.sub, scopes: String(claims.scope ?? '').split(' '), groups: claims['cognito:groups'] };
     };
   }
   return verifier(token);
@@ -42,6 +43,7 @@ export async function handle(event: APIGatewayProxyEventV2, verify: Verify, buil
   } catch {
     return unauthorised;
   }
+  if (!isOwner(auth.groups)) return { statusCode: 403 };
   if (!auth.scopes.includes('planner/read')) return { statusCode: 403 };
   if (event.requestContext.http.method !== 'POST') return { statusCode: 405, headers: { allow: 'POST' } };
 

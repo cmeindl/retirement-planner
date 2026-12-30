@@ -1,6 +1,6 @@
 import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib';
 import * as apigw from 'aws-cdk-lib/aws-apigatewayv2';
-import { HttpUserPoolAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2-authorizers';
+import { HttpJwtAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2-authorizers';
 import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
@@ -18,6 +18,7 @@ import * as deploy from 'aws-cdk-lib/aws-s3-deployment';
 import * as route53 from 'aws-cdk-lib/aws-route53';
 import { CloudFrontTarget } from 'aws-cdk-lib/aws-route53-targets';
 import type { Construct } from 'constructs';
+import type { SharedSignIn } from './sign-in.ts';
 import { fileURLToPath } from 'node:url';
 
 const path = (p: string) => fileURLToPath(new URL(p, import.meta.url));
@@ -26,7 +27,7 @@ const KEY_PARAMETER = 'retirement-planner/pocketsmith-api-key';
 export interface Domain { name: string; zoneName: string; zoneId: string; certificateArn: string }
 
 export class PlannerStack extends Stack {
-  constructor(scope: Construct, id: string, props: StackProps & { domain?: Domain }) {
+  constructor(scope: Construct, id: string, props: StackProps & { signIn: SharedSignIn; domain?: Domain }) {
     super(scope, id, props);
 
     const table = new dynamodb.Table(this, 'Data', {
@@ -37,6 +38,8 @@ export class PlannerStack extends Stack {
       removalPolicy: RemovalPolicy.RETAIN,
     });
 
+    // The planner's own user pool from before the shared sign-in. Nothing uses it now. It stays for
+    // one release, so going back is a redeploy of the old code; then it can be removed.
     const pool = new cognito.UserPool(this, 'Users', {
       selfSignUpEnabled: false,
       signInAliases: { email: true },
@@ -46,12 +49,13 @@ export class PlannerStack extends Stack {
       accountRecovery: cognito.AccountRecovery.EMAIL_ONLY,
       removalPolicy: RemovalPolicy.RETAIN,
     });
-    const webClient = pool.addClient('Web', { authFlows: { userSrp: true }, preventUserExistenceErrors: true, generateSecret: false });
+    new cognito.CfnUserPoolGroup(this, 'OwnerGroup', { userPoolId: pool.userPoolId, groupName: 'owner' });
+    pool.addClient('Web', { authFlows: { userSrp: true }, preventUserExistenceErrors: true, generateSecret: false });
 
     const read = new cognito.ResourceServerScope({ scopeName: 'read', scopeDescription: 'Read the plan and balances' });
     const write = new cognito.ResourceServerScope({ scopeName: 'write', scopeDescription: 'Change the plan' });
     const resource = pool.addResourceServer('Planner', { identifier: 'planner', scopes: [read, write] });
-    const mcpClient = pool.addClient('Claude', {
+    pool.addClient('Claude', {
       generateSecret: false,
       preventUserExistenceErrors: true,
       oAuth: {
@@ -60,7 +64,7 @@ export class PlannerStack extends Stack {
         callbackUrls: ['https://claude.ai/api/mcp/auth_callback'],
       },
     });
-    const domain = pool.addDomain('SignIn', { cognitoDomain: { domainPrefix: `retirement-planner-${this.account}` } });
+    pool.addDomain('SignIn', { cognitoDomain: { domainPrefix: `retirement-planner-${this.account}` } });
 
     const fn = (name: string, entry: string, environment: Record<string, string> = {}) =>
       new NodejsFunction(this, name, {
@@ -78,11 +82,9 @@ export class PlannerStack extends Stack {
       });
 
     const apiFn = fn('Api', 'http.ts');
-    const mcpFn = fn('Mcp', 'mcp.ts', {
-      USER_POOL_ID: pool.userPoolId,
-      MCP_CLIENT_ID: mcpClient.userPoolClientId,
-      ISSUER: `https://cognito-idp.${this.region}.amazonaws.com/${pool.userPoolId}`,
-    });
+    const { userPoolId, region, signInUrl, webClientId, mcpClientId } = props.signIn;
+    const issuer = `https://cognito-idp.${region}.amazonaws.com/${userPoolId}`;
+    const mcpFn = fn('Mcp', 'mcp.ts', { USER_POOL_ID: userPoolId, MCP_CLIENT_ID: mcpClientId, ISSUER: issuer });
     const snapshotFn = fn('Snapshot', 'snapshot.ts');
 
     const readKey = new iam.PolicyStatement({
@@ -99,7 +101,7 @@ export class PlannerStack extends Stack {
       path: '/api/{proxy+}',
       methods: [apigw.HttpMethod.GET, apigw.HttpMethod.POST, apigw.HttpMethod.PUT],
       integration: new HttpLambdaIntegration('ApiRoute', apiFn),
-      authorizer: new HttpUserPoolAuthorizer('WebUsers', pool, { userPoolClients: [webClient] }),
+      authorizer: new HttpJwtAuthorizer('SharedUsers', issuer, { jwtAudience: [webClientId] }),
     });
     // The MCP function checks the token itself, so it can answer 401 the way Claude expects.
     const mcp = new HttpLambdaIntegration('McpRoute', mcpFn);
@@ -151,13 +153,13 @@ export class PlannerStack extends Stack {
     new deploy.BucketDeployment(this, 'Publish', {
       destinationBucket: bucket,
       distribution: site,
-      sources: [deploy.Source.asset(path('../dist/web')), deploy.Source.jsonData('config.json', { userPoolId: pool.userPoolId, clientId: webClient.userPoolClientId, mcpUrl: `${http.apiEndpoint}/mcp`, mcpClientId: mcpClient.userPoolClientId })],
+      sources: [deploy.Source.asset(path('../dist/web')), deploy.Source.jsonData('config.json', { signInUrl, clientId: webClientId, mcpUrl: `${http.apiEndpoint}/mcp`, mcpClientId })],
     });
 
-    new CfnOutput(this, 'UserPoolId', { value: pool.userPoolId });
+    new CfnOutput(this, 'UserPoolId', { value: userPoolId });
     new CfnOutput(this, 'Website', { value: `https://${props.domain?.name ?? site.distributionDomainName}` });
     new CfnOutput(this, 'McpUrl', { value: `${http.apiEndpoint}/mcp` });
-    new CfnOutput(this, 'McpClientId', { value: mcpClient.userPoolClientId });
-    new CfnOutput(this, 'SignInDomain', { value: domain.baseUrl() });
+    new CfnOutput(this, 'McpClientId', { value: mcpClientId });
+    new CfnOutput(this, 'SignInDomain', { value: signInUrl });
   }
 }

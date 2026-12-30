@@ -33,7 +33,7 @@ function App({ auth, config }: { auth: Auth; config: Config }) {
   useEffect(() => { if (signedIn) void load(); }, [signedIn]);
 
   if (signedIn === undefined) return null;
-  if (!signedIn) return <SignIn auth={auth} done={() => setSignedIn(true)} />;
+  if (!signedIn) return <SignIn auth={auth} />;
 
   const save = async (plan: Plan) => {
     setMessage('');
