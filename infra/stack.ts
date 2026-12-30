@@ -4,6 +4,7 @@ import { HttpUserPoolAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2-authorizers
 import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
+import * as acm from 'aws-cdk-lib/aws-certificatemanager';
 import * as cognito from 'aws-cdk-lib/aws-cognito';
 import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
 import * as events from 'aws-cdk-lib/aws-events';
@@ -14,14 +15,18 @@ import { NodejsFunction, OutputFormat } from 'aws-cdk-lib/aws-lambda-nodejs';
 import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as deploy from 'aws-cdk-lib/aws-s3-deployment';
+import * as route53 from 'aws-cdk-lib/aws-route53';
+import { CloudFrontTarget } from 'aws-cdk-lib/aws-route53-targets';
 import type { Construct } from 'constructs';
 import { fileURLToPath } from 'node:url';
 
 const path = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const KEY_PARAMETER = 'retirement-planner/pocketsmith-api-key';
 
+export interface Domain { name: string; zoneName: string; zoneId: string; certificateArn: string }
+
 export class PlannerStack extends Stack {
-  constructor(scope: Construct, id: string, props: StackProps) {
+  constructor(scope: Construct, id: string, props: StackProps & { domain?: Domain }) {
     super(scope, id, props);
 
     const table = new dynamodb.Table(this, 'Data', {
@@ -119,6 +124,10 @@ export class PlannerStack extends Stack {
     });
     const site = new cloudfront.Distribution(this, 'Cdn', {
       defaultRootObject: 'index.html',
+      ...(props.domain && {
+        domainNames: [props.domain.name],
+        certificate: acm.Certificate.fromCertificateArn(this, 'SiteCertificate', props.domain.certificateArn),
+      }),
       defaultBehavior: {
         origin: origins.S3BucketOrigin.withOriginAccessControl(bucket),
         viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
@@ -134,6 +143,13 @@ export class PlannerStack extends Stack {
         },
       },
     });
+    if (props.domain) {
+      const zone = route53.HostedZone.fromHostedZoneAttributes(this, 'Zone', { hostedZoneId: props.domain.zoneId, zoneName: props.domain.zoneName });
+      const target = route53.RecordTarget.fromAlias(new CloudFrontTarget(site));
+      new route53.ARecord(this, 'SiteAddress', { zone, recordName: props.domain.name, target });
+      new route53.AaaaRecord(this, 'SiteAddressV6', { zone, recordName: props.domain.name, target });
+    }
+
     new deploy.BucketDeployment(this, 'Publish', {
       destinationBucket: bucket,
       distribution: site,
@@ -141,7 +157,7 @@ export class PlannerStack extends Stack {
     });
 
     new CfnOutput(this, 'UserPoolId', { value: pool.userPoolId });
-    new CfnOutput(this, 'Website', { value: `https://${site.distributionDomainName}` });
+    new CfnOutput(this, 'Website', { value: `https://${props.domain?.name ?? site.distributionDomainName}` });
     new CfnOutput(this, 'McpUrl', { value: `${http.apiEndpoint}/mcp` });
     new CfnOutput(this, 'McpClientId', { value: mcpClient.userPoolClientId });
     new CfnOutput(this, 'SignInDomain', { value: domain.baseUrl() });
