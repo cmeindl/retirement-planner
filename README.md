@@ -24,7 +24,7 @@ You need Node 22 or later, and AWS credentials for your account.
 
    The output lists `Website`, `UserPoolId`, `McpUrl`, `McpClientId` and `SignInDomain`.
 3. **Create your sign-in.** In the Cognito console, open the user pool, then Users, then Create user. Use your email address and have Cognito email a temporary password. Nobody can sign themselves up.
-4. **Open `Website`.** Set a new password and add an authenticator app. Then enter your plan and press **Sync balances**.
+4. **Open `Website`.** The custom address and its certificate are set in `infra/app.ts`; change or remove them for another account. Set a new password and add an authenticator app. Then enter your plan and press **Sync balances**.
 5. **Connect Claude.** In Claude, add a custom connector with the `McpUrl` as its address and, under advanced settings, the `McpClientId` as the OAuth client ID. There is no client secret.
 
 ## Limits
