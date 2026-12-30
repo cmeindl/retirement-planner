@@ -13,7 +13,7 @@ A private website for retirement what-if analysis, using balances from PocketSmi
 
 ## Set up and deploy
 
-You need Node 22 or later, and AWS credentials for your account.
+You need Node 22 or later (the functions run on Node 26), and AWS credentials for your account.
 
 1. **Store the PocketSmith key.** In the AWS console, in Singapore, open Systems Manager, then Parameter Store. Create a parameter named `/retirement-planner/pocketsmith-api-key`, type **SecureString**, with your PocketSmith developer key as the value. The key never goes in this repository, the website or the logs.
 2. **Deploy.** The sign-in uses the Cognito user pool of the [weightbox](https://github.com/cmeindl/weightbox) repository, in `us-west-2`; its id, the sign-in address and the site's addresses are set in `infra/app.ts`. Change them for another account.

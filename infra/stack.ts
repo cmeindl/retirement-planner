@@ -69,14 +69,14 @@ export class PlannerStack extends Stack {
     const fn = (name: string, entry: string, environment: Record<string, string> = {}) =>
       new NodejsFunction(this, name, {
         entry: path(`../src/api/${entry}`),
-        runtime: Runtime.NODEJS_22_X,
+        runtime: Runtime.NODEJS_26_X,
         memorySize: 512,
         timeout: Duration.seconds(29),
         environment: { TABLE: table.tableName, ...environment },
         logGroup: new LogGroup(this, `${name}Logs`, { retention: RetentionDays.ONE_MONTH }),
         bundling: {
           format: OutputFormat.ESM,
-          target: 'node22',
+          target: 'node26',
           banner: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);",
         },
       });
