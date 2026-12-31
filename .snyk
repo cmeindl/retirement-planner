@@ -1,0 +1,9 @@
+# Every ignore needs a written reason; dependency ignores also need an expiry date.
+# Accepted for cost: no customer managed KMS keys and no WAF.
+version: v1.25.0
+ignore: {}
+exclude:
+  global:
+    - test/**
+    - cdk.out/**
+    - dist/**

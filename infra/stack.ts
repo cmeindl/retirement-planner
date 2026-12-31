@@ -3,6 +3,9 @@ import * as apigw from 'aws-cdk-lib/aws-apigatewayv2'
 import { HttpJwtAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2-authorizers'
 import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations'
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront'
+import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch'
+import * as actions from 'aws-cdk-lib/aws-cloudwatch-actions'
+import * as sns from 'aws-cdk-lib/aws-sns'
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins'
 import * as acm from 'aws-cdk-lib/aws-certificatemanager'
 import * as cognito from 'aws-cdk-lib/aws-cognito'
@@ -10,7 +13,7 @@ import * as dynamodb from 'aws-cdk-lib/aws-dynamodb'
 import * as events from 'aws-cdk-lib/aws-events'
 import * as targets from 'aws-cdk-lib/aws-events-targets'
 import * as iam from 'aws-cdk-lib/aws-iam'
-import { Runtime } from 'aws-cdk-lib/aws-lambda'
+import { Architecture, Runtime } from 'aws-cdk-lib/aws-lambda'
 import { NodejsFunction, OutputFormat } from 'aws-cdk-lib/aws-lambda-nodejs'
 import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs'
 import * as s3 from 'aws-cdk-lib/aws-s3'
@@ -32,7 +35,11 @@ export interface Domain {
 }
 
 export class PlannerStack extends Stack {
-  constructor(scope: Construct, id: string, props: StackProps & { signIn: SharedSignIn; domain?: Domain }) {
+  constructor(
+    scope: Construct,
+    id: string,
+    props: StackProps & { signIn: SharedSignIn; domain?: Domain; webDir?: string },
+  ) {
     super(scope, id, props)
 
     const table = new dynamodb.Table(this, 'Data', {
@@ -41,6 +48,7 @@ export class PlannerStack extends Stack {
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
       pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true },
       removalPolicy: RemovalPolicy.RETAIN,
+      deletionProtection: true,
     })
 
     // The planner's own user pool from before the shared sign-in. Nothing uses it now. It stays for
@@ -71,11 +79,12 @@ export class PlannerStack extends Stack {
     })
     pool.addDomain('SignIn', { cognitoDomain: { domainPrefix: `retirement-planner-${this.account}` } })
 
-    const fn = (name: string, entry: string, environment: Record<string, string> = {}) =>
+    const fn = (name: string, entry: string, memorySize: number, environment: Record<string, string> = {}) =>
       new NodejsFunction(this, name, {
         entry: path(`../src/api/${entry}`),
         runtime: Runtime.NODEJS_26_X,
-        memorySize: 512,
+        architecture: Architecture.ARM_64,
+        memorySize,
         timeout: Duration.seconds(29),
         environment: { TABLE: table.tableName, ...environment },
         logGroup: new LogGroup(this, `${name}Logs`, { retention: RetentionDays.ONE_MONTH }),
@@ -86,11 +95,11 @@ export class PlannerStack extends Stack {
         },
       })
 
-    const apiFn = fn('Api', 'http.ts')
+    const apiFn = fn('Api', 'http.ts', 512)
     const { userPoolId, region, signInUrl, webClientId, mcpClientId } = props.signIn
     const issuer = `https://cognito-idp.${region}.amazonaws.com/${userPoolId}`
-    const mcpFn = fn('Mcp', 'mcp.ts', { USER_POOL_ID: userPoolId, MCP_CLIENT_ID: mcpClientId, ISSUER: issuer })
-    const snapshotFn = fn('Snapshot', 'snapshot.ts')
+    const mcpFn = fn('Mcp', 'mcp.ts', 512, { USER_POOL_ID: userPoolId, MCP_CLIENT_ID: mcpClientId, ISSUER: issuer })
+    const snapshotFn = fn('Snapshot', 'snapshot.ts', 256) // nobody waits for this one
 
     const readKey = new iam.PolicyStatement({
       actions: ['ssm:GetParameter'],
@@ -128,14 +137,55 @@ export class PlannerStack extends Stack {
       targets: [new targets.LambdaFunction(snapshotFn)],
     })
 
+    // Free: within the always-free alarm allowance. Subscribe an email address to the topic in the console.
+    const alerts = new sns.Topic(this, 'Alerts', { enforceSSL: true })
+    const functions = { Api: apiFn, Mcp: mcpFn, Snapshot: snapshotFn }
+    for (const [name, f] of Object.entries(functions)) {
+      new cloudwatch.Alarm(this, `${name}Errors`, {
+        metric: f.metricErrors({ period: Duration.minutes(5) }),
+        threshold: 1,
+        evaluationPeriods: 1,
+        treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+      }).addAlarmAction(new actions.SnsAction(alerts))
+    }
+
     const bucket = new s3.Bucket(this, 'Site', {
+      // A bad release can be undone; old copies go after 30 days.
+      versioned: true,
+      lifecycleRules: [{ noncurrentVersionExpiration: Duration.days(30) }],
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
       enforceSSL: true,
       removalPolicy: RemovalPolicy.DESTROY,
       autoDeleteObjects: true,
     })
+    const headers = new cloudfront.ResponseHeadersPolicy(this, 'SiteHeaders', {
+      securityHeadersBehavior: {
+        contentSecurityPolicy: {
+          contentSecurityPolicy: [
+            "default-src 'self'",
+            `connect-src 'self' ${signInUrl}`,
+            "img-src 'self' data:",
+            // The pages colour their chart keys with style attributes.
+            "style-src 'self' 'unsafe-inline'",
+            "object-src 'none'",
+            "base-uri 'self'",
+            "form-action 'self'",
+            "frame-ancestors 'none'",
+          ].join('; '),
+          override: true,
+        },
+        strictTransportSecurity: { accessControlMaxAge: Duration.days(365), override: true },
+        contentTypeOptions: { override: true },
+        frameOptions: { frameOption: cloudfront.HeadersFrameOption.DENY, override: true },
+        referrerPolicy: {
+          referrerPolicy: cloudfront.HeadersReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN,
+          override: true,
+        },
+      },
+    })
     const site = new cloudfront.Distribution(this, 'Cdn', {
       defaultRootObject: 'index.html',
+      minimumProtocolVersion: cloudfront.SecurityPolicyProtocol.TLS_V1_2_2021,
       ...(props.domain && {
         domainNames: [props.domain.name],
         certificate: acm.Certificate.fromCertificateArn(this, 'SiteCertificate', props.domain.certificateArn),
@@ -143,7 +193,7 @@ export class PlannerStack extends Stack {
       defaultBehavior: {
         origin: origins.S3BucketOrigin.withOriginAccessControl(bucket),
         viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
-        responseHeadersPolicy: cloudfront.ResponseHeadersPolicy.SECURITY_HEADERS,
+        responseHeadersPolicy: headers,
       },
       additionalBehaviors: {
         '/api/*': {
@@ -169,7 +219,7 @@ export class PlannerStack extends Stack {
       destinationBucket: bucket,
       distribution: site,
       sources: [
-        deploy.Source.asset(path('../dist/web')),
+        deploy.Source.asset(props.webDir ?? path('../dist/web')),
         deploy.Source.jsonData('config.json', {
           signInUrl,
           clientId: webClientId,

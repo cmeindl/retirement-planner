@@ -8,6 +8,7 @@ const account = process.env.CDK_DEFAULT_ACCOUNT
 const signIn = new SignInStack(app, 'RetirementPlannerSignIn', {
   env: { account, region: 'us-west-2' },
   crossRegionReferences: true,
+  terminationProtection: true,
   userPoolId: 'us-west-2_lRdFvs6Ef',
   signInUrl: 'https://auth.cmeindl.com',
   siteUrls: ['https://retirement.cmeindl.com/', 'https://d1rxc9uuibhvui.cloudfront.net/'],
@@ -15,6 +16,7 @@ const signIn = new SignInStack(app, 'RetirementPlannerSignIn', {
 new PlannerStack(app, 'RetirementPlanner', {
   env: { account, region: 'ap-southeast-1' },
   crossRegionReferences: true,
+  terminationProtection: true,
   signIn: signIn.shared,
   // The certificate must be in us-east-1 for CloudFront, so it was requested outside this stack.
   domain: {

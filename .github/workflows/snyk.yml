@@ -1,0 +1,33 @@
+name: Snyk
+on:
+  schedule:
+    - cron: '0 20 * * 0' # Sunday, before Dependabot on Monday
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  snyk:
+    runs-on: ubuntu-latest
+    env:
+      SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx --yes snyk@latest test --severity-threshold=high
+      - name: Snyk Code (fail on high only)
+        run: |
+          set +e
+          npx --yes snyk@latest code test --sarif-file-output=snyk-code.sarif
+          rc=$?
+          set -e
+          if [ "$rc" -gt 1 ]; then exit "$rc"; fi
+          high=$(jq '[.runs[].results[] | select(.level == "error")] | length' snyk-code.sarif)
+          test "$high" -eq 0
+      - run: npm run synth -- --quiet
+      - name: Snyk IaC (report only)
+        continue-on-error: true
+        run: npx --yes snyk@latest iac test cdk.out --policy-path=.snyk
