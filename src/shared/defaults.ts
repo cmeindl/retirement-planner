@@ -1,4 +1,4 @@
-import type { Plan } from './types.ts';
+import type { Plan } from './types.ts'
 
 export const defaultPlan = (year: number): Plan => ({
   dob: '1970-01-01',
@@ -11,4 +11,4 @@ export const defaultPlan = (year: number): Plan => ({
   incomes: [],
   properties: [],
   accounts: {},
-});
+})

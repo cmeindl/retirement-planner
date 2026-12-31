@@ -1,0 +1,4 @@
+package-lock.json
+dist/
+cdk.out/
+coverage/

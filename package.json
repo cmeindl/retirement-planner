@@ -5,10 +5,16 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "npm run lint && npm run format:check && npm run typecheck && npm test",
     "dev": "vite",
     "build": "vite build",
     "synth": "npm run build && cdk synth",
-    "deploy": "npm run build && cdk deploy"
+    "deploy": "npm run build && cdk deploy",
+    "smoke": "node scripts/smoke.mjs",
+    "prepare": "husky"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.1198.0",
@@ -21,6 +27,9 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
     "@types/aws-lambda": "^8.10.166",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
@@ -28,11 +37,33 @@
     "@vitejs/plugin-react": "^6.4.0",
     "aws-cdk": "^2.1152.0",
     "aws-cdk-lib": "^2.280.0",
+    "aws-sdk-client-mock": "^4.1.0",
     "constructs": "^10.8.1",
     "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.1",
+    "husky": "^9.1.7",
+    "jsdom": "^31.3.0",
+    "lint-staged": "^17.7.1",
+    "msw": "^3.0.13",
+    "nock": "^15.0.7",
+    "prettier": "^3.10.3",
     "tsx": "^4.23.16",
-    "typescript": "^7.1.2",
+    "typescript": "~6.0",
+    "typescript-eslint": "^8.79.0",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "lint-staged": {
+    "*.{js,jsx,ts,tsx,mjs,cjs}": [
+      "eslint --no-warn-ignored",
+      "prettier --write"
+    ],
+    "*.json": "prettier --write"
   }
 }
