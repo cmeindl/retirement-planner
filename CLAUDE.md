@@ -22,6 +22,7 @@ A private, single-owner website for retirement what-if analysis using PocketSmit
     npm run synth                        # build the site and the CloudFormation templates
     npm run deploy -- --all              # production: only with the owner's go-ahead
     npm run smoke                        # read-only checks of the live site, after every deploy
+    npm run pentest                      # live pen test, read-only: see docs/PENTEST-PLAN.md
 
 ## Architecture
 
