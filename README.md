@@ -23,6 +23,7 @@ You need Node 22 or later (the functions run on Node 26), and AWS credentials fo
         npm run deploy -- --all
 
    `RetirementPlannerSignIn` adds the planner's two app clients to the shared pool. `RetirementPlanner` is the app, and outputs `Website`, `McpUrl` and `McpClientId`.
+
 3. **Allow yourself in.** In the shared pool, your Google user must be in the `owner` group. Everyone else is refused.
 4. **Open `Website`** and sign in with Google. It stays signed in for 720 days. Then enter your plan and press **Sync balances**.
 5. **Connect Claude.** In Claude, add a custom connector with the `McpUrl` as its address and, under advanced settings, the `McpClientId` as the OAuth client ID. There is no client secret.
