@@ -40,7 +40,7 @@ async function call(planner: Planner, token: string, name: string, args: object 
   const res = await handle(
     event('POST', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }, token),
     verify,
-    (w) => buildServer(planner, w),
+    (canWrite) => buildServer(planner, canWrite),
   )
   return JSON.parse(res.body!) as { result?: { isError?: boolean; content: { text: string }[] }; error?: unknown }
 }
@@ -80,9 +80,9 @@ describe('MCP server', () => {
 
 describe('progress', () => {
   it('M9 to M11 one snapshot a week, none on failure, baseline compared', async () => {
-    let fail = false
+    let shouldFail = false
     const { planner, tick } = setup(async () => {
-      if (fail) throw new PocketSmithError('down')
+      if (shouldFail) throw new PocketSmithError('down')
       return balances
     })
     await planner.sync()
@@ -91,7 +91,7 @@ describe('progress', () => {
     await planner.snapshot()
     expect((await planner.progress()).points).toHaveLength(1)
     expect((await planner.progress()).points[0]!.difference).toBeCloseTo(0)
-    fail = true
+    shouldFail = true
     tick('2027-01-11T00:00:00Z')
     await expect(planner.snapshot()).rejects.toThrow('down')
     expect((await planner.progress()).points).toHaveLength(1)

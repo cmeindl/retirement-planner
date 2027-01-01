@@ -3,14 +3,14 @@ import type { Config } from '../auth.ts'
 import { Card } from '../ui.tsx'
 
 function Copyable({ label, value }: { label: string; value: string }) {
-  const [copied, setCopied] = useState(false)
+  const [hasCopied, setCopied] = useState(false)
   return (
     <p>
       <strong>{label}</strong>
       <br />
       <code style={{ wordBreak: 'break-all', userSelect: 'all' }}>{value}</code>{' '}
       <button type="button" onClick={() => void navigator.clipboard.writeText(value).then(() => setCopied(true))}>
-        {copied ? 'Copied' : 'Copy'}
+        {hasCopied ? 'Copied' : 'Copy'}
       </button>
     </p>
   )

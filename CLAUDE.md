@@ -12,6 +12,7 @@ A private, single-owner website for retirement what-if analysis using PocketSmit
 - CI minutes are limited: fewer, bigger pull requests, open them as drafts, push in batches.
 - If two pieces of work touch the same files (lockfile, infrastructure), do them in one PR or one after the other.
 - No commits that only update task or progress files.
+- Names follow `docs/NAMING.md` and lint enforces it: camelCase for variables and functions, PascalCase for types and React components, booleans start with `is`/`has`/`can`/`should`, acronyms as words (`userId`). Never rename anything stored or sent (table attributes, API fields, MCP tool names, env vars).
 
 ## Commands
 

@@ -17,8 +17,8 @@ export function Projection({ plan, balances }: { plan: Plan; balances: Balances 
   const p = cases[which === 'low' ? 0 : which === 'expected' ? 1 : 2]!
   const most = useMemo(() => maxSpending(linked, potsFrom(plan, balances), firstYear, which), [linked, balances, which])
   const target = `age ${plan.endYear - birthYear(plan)} (${plan.endYear})`
-  const inToday = real === 'today'
-  const value = (v: number, index: number) => (inToday ? v / index : v)
+  const isInToday = real === 'today'
+  const value = (v: number, index: number) => (isInToday ? v / index : v)
 
   const csv = () => {
     const lines = [
@@ -92,7 +92,7 @@ export function Projection({ plan, balances }: { plan: Plan; balances: Balances 
             onChange={setReal}
           />
         </div>
-        <YearChart projection={p} real={inToday} endYear={plan.endYear} />
+        <YearChart projection={p} isReal={isInToday} endYear={plan.endYear} />
       </Card>
       <Card title="Balance by inflation case">
         <LineChart

@@ -39,9 +39,17 @@ function Grid({ max, side }: { max: number; side: 'left' | 'right' }) {
 }
 
 /** Earnings and spending bars (left axis) over the total balance area (right axis). */
-export function YearChart({ projection, real, endYear }: { projection: Projection; real: boolean; endYear: number }) {
+export function YearChart({
+  projection,
+  isReal,
+  endYear,
+}: {
+  projection: Projection
+  isReal: boolean
+  endYear: number
+}) {
   const rows = projection.rows.map((r) => {
-    const d = real ? r.inflationIndex : 1
+    const d = isReal ? r.inflationIndex : 1
     return {
       year: r.year,
       age: r.age,

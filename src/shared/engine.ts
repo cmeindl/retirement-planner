@@ -78,8 +78,8 @@ export function accountSetting(plan: Plan, a: Account): { include: boolean; buck
   const fallback = defaultBucket(a.type, a.title)
   const set = plan.accounts[a.id] ?? (fallback && { include: true, bucket: fallback })
   if (!set) return null
-  const linked = plan.properties.some((p) => p.loanAccountId === a.id)
-  return linked ? { ...set, include: false } : set
+  const isLinked = plan.properties.some((p) => p.loanAccountId === a.id)
+  return isLinked ? { ...set, include: false } : set
 }
 
 /** A property linked to a loan account owes that account's synced balance, not the typed amount. */
@@ -127,22 +127,22 @@ export function project(plan: Plan, start: Pots, firstYear: number, which: Case 
     let income = 0
     for (const i of plan.incomes) if (age >= i.fromAge && age <= (i.toAge ?? 200)) income += i.annual * index
     for (const p of plan.properties) {
-      const selling = p.mode === 'sell' && p.sellYear !== undefined
-      if (selling && year === Math.max(p.sellYear!, firstYear))
+      const isSelling = p.mode === 'sell' && p.sellYear !== undefined
+      if (isSelling && year === Math.max(p.sellYear!, firstYear))
         sale += estimateSale(p, firstYear, plan.periods, which).net
-      if (p.mode === 'rent' || (selling && year < p.sellYear!)) income += p.rent * index
+      if (p.mode === 'rent' || (isSelling && year < p.sellYear!)) income += p.rent * index
     }
     cash += sale
 
     const spending = year >= plan.startYear ? plan.annualSpending * spendIndex : 0
     let need = Math.max(0, spending - income)
-    const open = age >= plan.superAccessAge
-    if (cash + investments + (open ? locked : 0) + 1e-6 < need) {
+    const isOpen = age >= plan.superAccessAge
+    if (cash + investments + (isOpen ? locked : 0) + 1e-6 < need) {
       return {
         rows,
         runsOut: year,
         runsOutAge: age,
-        lockedAtRunOut: open ? 0 : locked,
+        lockedAtRunOut: isOpen ? 0 : locked,
         yearsShort: plan.endYear - year + 1,
       }
     }
