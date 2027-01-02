@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { Balances, Plan } from '../shared/types.ts'
-import { createApi, SignedOut } from './api.ts'
+import type { Plan, PlannerState } from '../shared/types.ts'
+import { createApi, SignedOut, type Api } from './api.ts'
 import type { Auth, Config } from './auth.ts'
 import { Accounts } from './pages/Accounts.tsx'
 import { Connect } from './pages/Connect.tsx'
@@ -10,29 +10,32 @@ import { Projection } from './pages/Projection.tsx'
 import { WhatIf } from './pages/WhatIf.tsx'
 import { SignIn } from './SignIn.tsx'
 
-const pages = ['Projection', 'What-if', 'Progress', 'Your plan', 'Accounts & property', 'Connect Claude'] as const
-type Page = (typeof pages)[number]
+const PAGES = ['Projection', 'What-if', 'Progress', 'Your plan', 'Accounts & property', 'Connect Claude'] as const
+type Page = (typeof PAGES)[number]
 
 export function App({ auth, config }: { auth: Auth; config: Config }) {
   const api = useMemo(() => createApi(auth), [auth])
   const [isSignedIn, setSignedIn] = useState<boolean>()
-  const [data, setData] = useState<{ plan: Plan; saved: boolean; balances: Balances | null }>()
+  const [data, setData] = useState<PlannerState>()
   const [page, setPage] = useState<Page>('Projection')
   const [message, setMessage] = useState('')
   const [isBusy, setBusy] = useState(false)
 
+  const showSignIn = () => {
+    setSignedIn(false)
+    setData(undefined)
+  }
   const fail = (e: unknown) => {
-    if (e instanceof SignedOut) {
-      setSignedIn(false)
-      setData(undefined)
-    } else setMessage(e instanceof Error ? e.message : 'Something went wrong')
+    if (e instanceof SignedOut) showSignIn()
+    else setMessage(e instanceof Error ? e.message : 'Something went wrong')
   }
   const load = () =>
     api
       .state()
-      .then((s) => {
-        setData(s)
-        if (!s.saved) setPage((p) => (p === 'Projection' ? 'Your plan' : p))
+      .then((state) => {
+        setData(state)
+        // A first visit starts on the plan, unless another page has already been chosen.
+        if (!state.saved) setPage((current) => (current === 'Projection' ? 'Your plan' : current))
       })
       .catch(fail)
 
@@ -57,6 +60,14 @@ export function App({ auth, config }: { auth: Auth; config: Config }) {
       fail(e)
     }
   }
+  const open = (next: Page) => {
+    setMessage('')
+    setPage(next)
+  }
+  const signOut = () => {
+    void auth.signOut()
+    showSignIn()
+  }
   const sync = async () => {
     setMessage('')
     setBusy(true)
@@ -72,63 +83,74 @@ export function App({ auth, config }: { auth: Auth; config: Config }) {
 
   return (
     <>
-      <header>
-        <strong>Retirement Planner</strong>
-        <nav>
-          {pages.map((p) => (
-            <button
-              key={p}
-              aria-current={p === page ? 'page' : undefined}
-              onClick={() => {
-                setMessage('')
-                setPage(p)
-              }}
-            >
-              {p}
-            </button>
-          ))}
-        </nav>
-        <button
-          onClick={() => {
-            void auth.signOut()
-            setSignedIn(false)
-            setData(undefined)
-          }}
-        >
-          Sign out
-        </button>
-      </header>
+      <Header page={page} onOpen={open} onSignOut={signOut} />
       <main>
         {message && (
           <p role="status" className="card">
             {message}
           </p>
         )}
-        {!data ? (
-          <p>Loading…</p>
-        ) : page === 'Your plan' ? (
-          <PlanPage key={JSON.stringify(data.plan)} plan={data.plan} onSave={save} />
-        ) : page === 'Accounts & property' ? (
-          <Accounts
-            key={JSON.stringify(data.plan)}
-            plan={data.plan}
-            balances={data.balances}
+        {data ? (
+          <PageContent
+            page={page}
+            data={data}
+            api={api}
+            config={config}
+            fail={fail}
             onSave={save}
             onSync={sync}
             isBusy={isBusy}
           />
-        ) : page === 'Connect Claude' ? (
-          <Connect config={config} />
-        ) : page === 'Progress' ? (
-          <Progress api={api} fail={fail} />
-        ) : !data.balances ? (
-          <p className="card">Sync your balances on Accounts &amp; property first.</p>
-        ) : page === 'What-if' ? (
-          <WhatIf key={JSON.stringify(data.plan)} plan={data.plan} balances={data.balances} onSave={save} />
         ) : (
-          <Projection plan={data.plan} balances={data.balances} />
+          <p>Loading…</p>
         )}
       </main>
     </>
   )
+}
+
+function Header({ page, onOpen, onSignOut }: { page: Page; onOpen: (p: Page) => void; onSignOut: () => void }) {
+  return (
+    <header>
+      <strong>Retirement Planner</strong>
+      <nav>
+        {PAGES.map((name) => (
+          <button key={name} aria-current={name === page ? 'page' : undefined} onClick={() => onOpen(name)}>
+            {name}
+          </button>
+        ))}
+      </nav>
+      <button onClick={onSignOut}>Sign out</button>
+    </header>
+  )
+}
+
+interface PageProps {
+  page: Page
+  data: PlannerState
+  api: Api
+  config: Config
+  fail: (e: unknown) => void
+  onSave: (p: Plan) => void
+  onSync: () => void
+  isBusy: boolean
+}
+
+function PageContent({ page, data, api, config, fail, onSave, onSync, isBusy }: PageProps) {
+  const { plan, balances } = data
+  // Pages that edit a copy of the plan start again whenever the saved plan changes.
+  const planKey = JSON.stringify(plan)
+  switch (page) {
+    case 'Your plan':
+      return <PlanPage key={planKey} plan={plan} onSave={onSave} />
+    case 'Accounts & property':
+      return <Accounts key={planKey} plan={plan} balances={balances} onSave={onSave} onSync={onSync} isBusy={isBusy} />
+    case 'Connect Claude':
+      return <Connect config={config} />
+    case 'Progress':
+      return <Progress api={api} fail={fail} />
+  }
+  if (!balances) return <p className="card">Sync your balances on Accounts &amp; property first.</p>
+  if (page === 'What-if') return <WhatIf key={planKey} plan={plan} balances={balances} onSave={onSave} />
+  return <Projection plan={plan} balances={balances} />
 }

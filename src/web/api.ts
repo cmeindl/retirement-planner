@@ -1,5 +1,5 @@
-import type { Baseline, ProgressPoint } from '../shared/progress.ts'
-import type { Balances, Plan } from '../shared/types.ts'
+import type { Baseline, ProgressReport } from '../shared/progress.ts'
+import type { Balances, Plan, PlannerState } from '../shared/types.ts'
 import type { Auth } from './auth.ts'
 
 export class SignedOut extends Error {}
@@ -19,10 +19,10 @@ export function createApi(auth: Auth) {
     return json as T
   }
   return {
-    state: () => call<{ plan: Plan; saved: boolean; balances: Balances | null }>('GET', 'state'),
+    state: () => call<PlannerState>('GET', 'state'),
     savePlan: (plan: Plan) => call<{ plan: Plan }>('PUT', 'plan', plan),
     sync: () => call<Balances>('POST', 'sync'),
-    progress: () => call<{ baselineSetAt: string | null; points: ProgressPoint[] }>('GET', 'progress'),
+    progress: () => call<ProgressReport>('GET', 'progress'),
     setBaseline: () => call<Baseline>('POST', 'baseline'),
   }
 }

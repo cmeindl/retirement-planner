@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { birthYear } from '../../shared/engine.ts'
-import type { Period, Plan } from '../../shared/types.ts'
+import type { Plan } from '../../shared/types.ts'
 import { Card, Field, Num } from '../ui.tsx'
+import { IncomeCard } from './plan/IncomeCard.tsx'
+import { InflationCard } from './plan/InflationCard.tsx'
 
 export function PlanPage({ plan, onSave }: { plan: Plan; onSave: (p: Plan) => void }) {
   const [draft, setDraft] = useState(plan)
@@ -10,10 +12,6 @@ export function PlanPage({ plan, onSave }: { plan: Plan; onSave: (p: Plan) => vo
   const [lastAge, setLastAge] = useState(plan.endYear - birthYear(plan))
   const born = birthYear(draft)
   const set = (next: Partial<Plan>) => setDraft({ ...draft, ...next })
-  const period = (i: number, next: Partial<Period>) =>
-    set({ periods: draft.periods.map((p, j) => (j === i ? { ...p, ...next } : p)) })
-  const income = (i: number, next: object) =>
-    set({ incomes: draft.incomes.map((p, j) => (j === i ? { ...p, ...next } : p)) })
   return (
     <form
       onSubmit={(e) => {
@@ -60,88 +58,8 @@ export function PlanPage({ plan, onSave }: { plan: Plan; onSave: (p: Plan) => vo
           </Field>
         </Card>
       </div>
-      <Card title="Inflation">
-        <p className="sub">
-          Spending grows at inflation plus the last column, so −2% with 3% inflation grows 1% a year.
-        </p>
-        <div className="scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>From year</th>
-                <th>Low %</th>
-                <th>Expected %</th>
-                <th>High %</th>
-                <th>Spending vs inflation %</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {draft.periods.map((p, i) => (
-                <tr key={i}>
-                  <td>
-                    <Num label="From year" value={p.fromYear} onChange={(v) => v && period(i, { fromYear: v })} />
-                  </td>
-                  {(['low', 'expected', 'high', 'spendingOffset'] as const).map((k) => (
-                    <td key={k}>
-                      <Num
-                        label={`${k} from ${p.fromYear}`}
-                        scale={100}
-                        value={p[k]}
-                        onChange={(v) => period(i, { [k]: v ?? 0 })}
-                      />
-                    </td>
-                  ))}
-                  <td>
-                    {draft.periods.length > 1 && (
-                      <button type="button" onClick={() => set({ periods: draft.periods.filter((_, j) => j !== i) })}>
-                        Remove
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            const last = draft.periods.at(-1)!
-            set({ periods: [...draft.periods, { ...last, fromYear: last.fromYear + 5 }] })
-          }}
-        >
-          Add a period
-        </button>
-      </Card>
-      <Card title="Other income">
-        <p className="sub">Part-time work or anything else, in today's dollars.</p>
-        {draft.incomes.map((x, i) => (
-          <div className="row" key={i}>
-            <Field label="Name">
-              <input value={x.name} onChange={(e) => income(i, { name: e.target.value })} />
-            </Field>
-            <Field label="Per year">
-              <Num value={x.annual} onChange={(v) => income(i, { annual: v ?? 0 })} />
-            </Field>
-            <Field label="From age">
-              <Num value={x.fromAge} onChange={(v) => income(i, { fromAge: v ?? 0 })} />
-            </Field>
-            <Field label="To age (optional)">
-              <Num value={x.toAge} onChange={(v) => income(i, { toAge: v })} />
-            </Field>
-            <button type="button" onClick={() => set({ incomes: draft.incomes.filter((_, j) => j !== i) })}>
-              Remove
-            </button>
-          </div>
-        ))}
-        <button
-          type="button"
-          onClick={() => set({ incomes: [...draft.incomes, { name: '', annual: 0, fromAge: 60 }] })}
-        >
-          Add income
-        </button>
-      </Card>
+      <InflationCard periods={draft.periods} onChange={(periods) => set({ periods })} />
+      <IncomeCard incomes={draft.incomes} onChange={(incomes) => set({ incomes })} />
       <div>
         <button className="primary">Save and project</button>
       </div>

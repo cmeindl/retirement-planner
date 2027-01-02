@@ -76,7 +76,9 @@ export type Plan = z.infer<typeof planSchema>
 export type Property = z.infer<typeof propertySchema>
 export type Period = z.infer<typeof periodSchema>
 export type Bucket = z.infer<typeof bucketSchema>
-export type Case = 'low' | 'expected' | 'high'
+/** The inflation cases a plan can be projected under. */
+export const CASES = ['low', 'expected', 'high'] as const
+export type Case = (typeof CASES)[number]
 
 export interface Account {
   id: string
@@ -89,4 +91,12 @@ export interface Account {
 export interface Balances {
   asAt: string
   accounts: Account[]
+}
+
+/** What `GET /api/state` returns. */
+export interface PlannerState {
+  plan: Plan
+  /** False until a plan has been saved; `plan` is then the default one. */
+  saved: boolean
+  balances: Balances | null
 }
