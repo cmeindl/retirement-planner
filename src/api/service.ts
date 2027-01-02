@@ -1,7 +1,7 @@
 import { defaultPlan } from '../shared/defaults.ts'
-import { accountSetting, firstYearFor, linkLoans, maxSpending, potsFrom, project } from '../shared/engine.ts'
-import { progressAgainst, type Baseline, type Snapshot } from '../shared/progress.ts'
-import { planSchema, type Balances, type Case, type Plan } from '../shared/types.ts'
+import { accountSetting, maxSpending, potsFrom, project, projectionStart, totalOf } from '../shared/engine.ts'
+import { progressAgainst, type Baseline, type ProgressReport, type Snapshot } from '../shared/progress.ts'
+import { planSchema, type Balances, type Case, type Plan, type PlannerState } from '../shared/types.ts'
 import type { Store } from './store.ts'
 
 export interface PlanVersion {
@@ -19,6 +19,13 @@ export interface Deps {
 
 export class UserError extends Error {}
 
+const CURRENT_PLAN = 'PLAN#CURRENT'
+const PLAN_VERSION = 'PLAN#V#'
+const BALANCES = 'BALANCES'
+const CURRENT_BASELINE = 'BASELINE#CURRENT'
+const BASELINE_VERSION = 'BASELINE#V#'
+const SNAPSHOT = 'SNAP#'
+
 /** Monday of the week, so a job run twice in a week writes one snapshot. */
 export const weekKey = (d: Date) => {
   const m = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - ((d.getUTCDay() + 6) % 7)))
@@ -28,18 +35,31 @@ export const weekKey = (d: Date) => {
 export class Planner {
   constructor(private deps: Deps) {}
 
+  private savedVersion() {
+    return this.deps.store.get<PlanVersion>(CURRENT_PLAN)
+  }
+
+  private planOrDefault(saved: PlanVersion | null): Plan {
+    return saved?.plan ?? defaultPlan(this.deps.now().getUTCFullYear())
+  }
+
   async plan(): Promise<Plan> {
-    const current = await this.deps.store.get<PlanVersion>('PLAN#CURRENT')
-    return current?.plan ?? defaultPlan(this.deps.now().getUTCFullYear())
+    return this.planOrDefault(await this.savedVersion())
   }
 
   private balances() {
-    return this.deps.store.get<Balances>('BALANCES')
+    return this.deps.store.get<Balances>(BALANCES)
   }
 
-  async state() {
-    const current = await this.deps.store.get<PlanVersion>('PLAN#CURRENT')
-    return { plan: await this.plan(), saved: current !== null, balances: await this.balances() }
+  private async syncedBalances(): Promise<Balances> {
+    const balances = await this.balances()
+    if (!balances) throw new UserError('No balances yet. Sync with PocketSmith first.')
+    return balances
+  }
+
+  async state(): Promise<PlannerState> {
+    const saved = await this.savedVersion()
+    return { plan: this.planOrDefault(saved), saved: saved !== null, balances: await this.balances() }
   }
 
   /** Checks a plan without saving it. */
@@ -54,8 +74,8 @@ export class Planner {
     const plan = this.validate(input)
     const savedAt = this.deps.now().toISOString()
     const version: PlanVersion = { id: savedAt, savedAt, by, plan }
-    await this.deps.store.put(`PLAN#V#${version.id}`, version)
-    await this.deps.store.put('PLAN#CURRENT', version)
+    await this.deps.store.put(PLAN_VERSION + version.id, version)
+    await this.deps.store.put(CURRENT_PLAN, version)
     return version
   }
 
@@ -65,78 +85,70 @@ export class Planner {
   }
 
   async versions() {
-    const all = await this.deps.store.list<PlanVersion>('PLAN#V#')
+    const all = await this.deps.store.list<PlanVersion>(PLAN_VERSION)
     return all.reverse().slice(0, 50)
   }
 
   async restore(id: string, by: PlanVersion['by']) {
-    const old = await this.deps.store.get<PlanVersion>(`PLAN#V#${id}`)
+    const old = await this.deps.store.get<PlanVersion>(PLAN_VERSION + id)
     if (!old) throw new UserError('No plan version with that id')
     return this.savePlan(old.plan, by)
   }
 
   async sync(): Promise<Balances> {
     const balances = await this.deps.balances()
-    await this.deps.store.put('BALANCES', balances)
+    await this.deps.store.put(BALANCES, balances)
     return balances
   }
 
+  /** Projects the given plan, or the saved one, from the last synced balances. */
   async projection(plan?: Plan, which: Case = 'expected') {
-    const p = plan ?? (await this.plan())
-    const balances = await this.balances()
-    if (!balances) throw new UserError('No balances yet. Sync with PocketSmith first.')
-    const start = potsFrom(p, balances)
-    const firstYear = firstYearFor(balances)
-    const linked = linkLoans(p, balances)
+    const chosen = plan ?? (await this.plan())
+    const { linked, pots, firstYear } = projectionStart(chosen, await this.syncedBalances())
     return {
-      ...project(linked, start, firstYear, which),
-      maxSpending: maxSpending(linked, start, firstYear, which),
+      ...project(linked, pots, firstYear, which),
+      maxSpending: maxSpending(linked, pots, firstYear, which),
       firstYear,
     }
-  }
-
-  private total(plan: Plan, balances: Balances) {
-    const pots = potsFrom(plan, balances)
-    return pots.cash + pots.investments + pots.super
   }
 
   /** Saves this week's balances. A failed fetch records nothing, never a zero. */
   async snapshot(): Promise<Snapshot> {
     const balances = await this.sync()
     const plan = await this.plan()
-    const snap: Snapshot = {
+    const snapshot: Snapshot = {
       date: balances.asAt.slice(0, 10),
-      total: this.total(plan, balances),
+      total: totalOf(potsFrom(plan, balances)),
       accounts: balances.accounts
-        .filter((a) => accountSetting(plan, a)?.include)
-        .map((a) => ({ id: a.id, balance: a.balance })),
-      properties: plan.properties.map((p) => ({ id: p.id, value: p.value })),
+        .filter((account) => accountSetting(plan, account)?.include)
+        .map((account) => ({ id: account.id, balance: account.balance })),
+      properties: plan.properties.map((property) => ({ id: property.id, value: property.value })),
     }
-    await this.deps.store.put(`SNAP#${weekKey(this.deps.now())}`, snap)
-    return snap
+    await this.deps.store.put(SNAPSHOT + weekKey(this.deps.now()), snapshot)
+    return snapshot
   }
 
+  /** Keeps today's projection to measure later snapshots against. */
   async setBaseline(): Promise<Baseline> {
     const plan = await this.plan()
-    const balances = await this.balances()
-    if (!balances) throw new UserError('No balances yet. Sync with PocketSmith first.')
-    const projection = await this.projection(plan)
+    const balances = await this.syncedBalances()
+    const { linked, pots, firstYear } = projectionStart(plan, balances)
     const setAt = this.deps.now().toISOString()
     const baseline: Baseline = {
       setAt,
       points: [
-        { date: balances.asAt.slice(0, 10), total: this.total(plan, balances) },
-        ...projection.rows.map((r) => ({ date: `${r.year}-12-31`, total: r.balance })),
+        { date: balances.asAt.slice(0, 10), total: totalOf(pots) },
+        ...project(linked, pots, firstYear).rows.map((row) => ({ date: `${row.year}-12-31`, total: row.balance })),
       ],
     }
-    await this.deps.store.put(`BASELINE#V#${setAt}`, baseline)
-    await this.deps.store.put('BASELINE#CURRENT', baseline)
+    await this.deps.store.put(BASELINE_VERSION + setAt, baseline)
+    await this.deps.store.put(CURRENT_BASELINE, baseline)
     return baseline
   }
 
-  async progress() {
-    const baseline = await this.deps.store.get<Baseline>('BASELINE#CURRENT')
-    const snapshots = await this.deps.store.list<Snapshot>('SNAP#')
+  async progress(): Promise<ProgressReport> {
+    const baseline = await this.deps.store.get<Baseline>(CURRENT_BASELINE)
+    const snapshots = await this.deps.store.list<Snapshot>(SNAPSHOT)
     return { baselineSetAt: baseline?.setAt ?? null, points: progressAgainst(baseline, snapshots) }
   }
 }

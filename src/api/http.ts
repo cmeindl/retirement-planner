@@ -2,6 +2,7 @@ import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from 'aws-lambda
 import { planner } from './deps.ts'
 import { isOwner } from './owner.ts'
 import { PocketSmithError } from './pocketsmith.ts'
+import { bodyText } from './request.ts'
 import { UserError, type Planner } from './service.ts'
 
 const reply = (statusCode: number, body: unknown): APIGatewayProxyResultV2 => ({
@@ -49,7 +50,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<APIGateway
   if (!isOwner(groupsOf(event))) return reply(403, { error: 'This account is not allowed to use the planner' })
   let body: unknown
   try {
-    const raw = event.isBase64Encoded ? Buffer.from(event.body ?? '', 'base64').toString() : event.body
+    const raw = bodyText(event)
     body = raw ? JSON.parse(raw) : undefined
   } catch {
     return reply(400, { error: 'Body is not valid JSON' })

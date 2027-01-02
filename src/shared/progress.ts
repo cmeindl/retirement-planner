@@ -17,6 +17,12 @@ export interface ProgressPoint {
   difference: number | null
 }
 
+/** What `GET /api/progress` returns. */
+export interface ProgressReport {
+  baselineSetAt: string | null
+  points: ProgressPoint[]
+}
+
 /** The baseline has one point a year; dates between are interpolated. */
 export function plannedAt(baseline: Baseline, date: string): number | null {
   const t = Date.parse(date)
