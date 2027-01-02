@@ -21,13 +21,13 @@ export function Accounts({
   balances,
   onSave,
   onSync,
-  busy,
+  isBusy,
 }: {
   plan: Plan
   balances: Balances | null
   onSave: (p: Plan) => void
   onSync: () => void
-  busy: boolean
+  isBusy: boolean
 }) {
   const [draft, setDraft] = useState(plan)
   const firstYear = balances ? firstYearFor(balances) : new Date().getFullYear() + 1
@@ -46,8 +46,8 @@ export function Accounts({
           <p className="sub">{balances ? `Last synced ${when(balances.asAt)}` : 'Not synced yet'}</p>
         </div>
         <div>
-          <button className="primary" disabled={busy} onClick={onSync}>
-            {busy ? 'Syncing…' : 'Sync balances'}
+          <button className="primary" disabled={isBusy} onClick={onSync}>
+            {isBusy ? 'Syncing…' : 'Sync balances'}
           </button>
           <p className="sub">
             To refresh bank feeds, use{' '}
@@ -138,7 +138,7 @@ export function Accounts({
       </Card>
       {draft.properties.map((p, i) => {
         const linked = balances ? linkLoans(draft, balances).properties[i]! : p
-        const fromAccount = loans.some((a) => a.id === p.loanAccountId)
+        const isFromAccount = loans.some((a) => a.id === p.loanAccountId)
         const sale = p.mode === 'sell' && p.sellYear ? estimateSale(linked, firstYear, draft.periods, 'expected') : null
         const tax = p.tax
         return (
@@ -164,7 +164,7 @@ export function Accounts({
                     ))}
                   </select>
                 </Field>
-                {fromAccount ? (
+                {isFromAccount ? (
                   <Field label="Loan owing, from PocketSmith">
                     <input readOnly value={money(linked.loan)} />
                   </Field>

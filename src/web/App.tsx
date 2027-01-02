@@ -15,11 +15,11 @@ type Page = (typeof pages)[number]
 
 export function App({ auth, config }: { auth: Auth; config: Config }) {
   const api = useMemo(() => createApi(auth), [auth])
-  const [signedIn, setSignedIn] = useState<boolean>()
+  const [isSignedIn, setSignedIn] = useState<boolean>()
   const [data, setData] = useState<{ plan: Plan; saved: boolean; balances: Balances | null }>()
   const [page, setPage] = useState<Page>('Projection')
   const [message, setMessage] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [isBusy, setBusy] = useState(false)
 
   const fail = (e: unknown) => {
     if (e instanceof SignedOut) {
@@ -40,11 +40,11 @@ export function App({ auth, config }: { auth: Auth; config: Config }) {
     void auth.token().then((t) => setSignedIn(t !== null))
   }, [auth])
   useEffect(() => {
-    if (signedIn) void load()
-  }, [signedIn])
+    if (isSignedIn) void load()
+  }, [isSignedIn])
 
-  if (signedIn === undefined) return null
-  if (!signedIn) return <SignIn auth={auth} />
+  if (isSignedIn === undefined) return null
+  if (!isSignedIn) return <SignIn auth={auth} />
 
   const save = async (plan: Plan) => {
     setMessage('')
@@ -115,7 +115,7 @@ export function App({ auth, config }: { auth: Auth; config: Config }) {
             balances={data.balances}
             onSave={save}
             onSync={sync}
-            busy={busy}
+            isBusy={isBusy}
           />
         ) : page === 'Connect Claude' ? (
           <Connect config={config} />

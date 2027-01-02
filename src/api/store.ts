@@ -38,19 +38,19 @@ export class DynamoStore implements Store {
   }
   async list<T>(prefix: string) {
     const out: T[] = []
-    let ExclusiveStartKey: Record<string, unknown> | undefined
+    let exclusiveStartKey: Record<string, unknown> | undefined
     do {
       const r = await this.db.send(
         new QueryCommand({
           TableName: this.table,
           KeyConditionExpression: 'pk = :p and begins_with(sk, :s)',
           ExpressionAttributeValues: { ':p': 'OWNER', ':s': prefix },
-          ExclusiveStartKey,
+          ExclusiveStartKey: exclusiveStartKey,
         }),
       )
       out.push(...(r.Items ?? []).map((i) => i.value as T))
-      ExclusiveStartKey = r.LastEvaluatedKey
-    } while (ExclusiveStartKey)
+      exclusiveStartKey = r.LastEvaluatedKey
+    } while (exclusiveStartKey)
     return out
   }
 }

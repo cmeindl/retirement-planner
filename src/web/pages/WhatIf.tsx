@@ -107,7 +107,7 @@ export function WhatIf({ plan, balances, onSave }: { plan: Plan; balances: Balan
           value={String(index)}
           onChange={setShown}
         />
-        <YearChart projection={results[index]!} real endYear={scenarios[index]!.endYear} />
+        <YearChart projection={results[index]!} isReal endYear={scenarios[index]!.endYear} />
       </Card>
     </>
   )
