@@ -14,6 +14,7 @@
     "synth": "npm run build && cdk synth",
     "deploy": "npm run build && cdk deploy",
     "smoke": "node scripts/smoke.mjs",
+    "pentest": "node scripts/pentest.mjs",
     "prepare": "husky"
   },
   "dependencies": {
